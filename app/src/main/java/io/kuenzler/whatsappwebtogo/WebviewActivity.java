@@ -13,6 +13,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.os.Message;
 import android.text.SpannableString;
 import android.text.method.LinkMovementMethod;
@@ -69,7 +70,6 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
     private static final String STORAGE_PERMISSION = Manifest.permission.WRITE_EXTERNAL_STORAGE; // "android.permission.WRITE_EXTERNAL_STORAGE"
     private static final String CAMERA_PERMISSION = Manifest.permission.CAMERA; // "android.permission.CAMERA"
     private static final String AUDIO_PERMISSION = Manifest.permission.RECORD_AUDIO; // "android.permission.RECORD_AUDIO"
-    private static final String[] VIDEO_PERMISSION = {CAMERA_PERMISSION, AUDIO_PERMISSION};
 
     private static final String WHATSAPP_HOMEPAGE_URL = "https://www.whatsapp.com/";
 
@@ -80,8 +80,6 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
             + Locale.getDefault().getLanguage();
 
     private static final int FILECHOOSER_RESULTCODE        = 200;
-    private static final int CAMERA_PERMISSION_RESULTCODE  = 201;
-    private static final int AUDIO_PERMISSION_RESULTCODE   = 202;
     private static final int VIDEO_PERMISSION_RESULTCODE   = 203;
     private static final int STORAGE_PERMISSION_RESULTCODE = 204;
 
@@ -187,33 +185,40 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
 
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
-                if (request.getResources()[0].equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
-                    if (ContextCompat.checkSelfPermission(activity, CAMERA_PERMISSION) == PackageManager.PERMISSION_DENIED
-                            && ContextCompat.checkSelfPermission(activity, AUDIO_PERMISSION) == PackageManager.PERMISSION_DENIED) {
-                        ActivityCompat.requestPermissions(activity, VIDEO_PERMISSION, VIDEO_PERMISSION_RESULTCODE);
-                        mCurrentPermissionRequest = request;
-                    } else if (ContextCompat.checkSelfPermission(activity, CAMERA_PERMISSION) == PackageManager.PERMISSION_DENIED) {
-                        ActivityCompat.requestPermissions(activity, new String[]{CAMERA_PERMISSION}, CAMERA_PERMISSION_RESULTCODE);
-                        mCurrentPermissionRequest = request;
-                    } else if (ContextCompat.checkSelfPermission(activity, AUDIO_PERMISSION) == PackageManager.PERMISSION_DENIED) {
-                        ActivityCompat.requestPermissions(activity, new String[]{AUDIO_PERMISSION}, AUDIO_PERMISSION_RESULTCODE);
-                        mCurrentPermissionRequest = request;
-                    } else {
-                        request.grant(request.getResources());
-                    }
-                } else if (request.getResources()[0].equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
-                    if (ContextCompat.checkSelfPermission(activity, AUDIO_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-                        request.grant(request.getResources());
-                    } else {
-                        ActivityCompat.requestPermissions(activity, new String[]{AUDIO_PERMISSION}, AUDIO_PERMISSION_RESULTCODE);
-                        mCurrentPermissionRequest = request;
-                    }
+                if (request == null) {
+                    return;
+                }
+                String[] resources = request.getResources();
+                if (resources == null || resources.length == 0 || mCurrentPermissionRequest != null) {
+                    denyWebPermissionRequest(request);
+                    return;
+                }
+
+                boolean needsCamera = Arrays.asList(resources)
+                        .contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+                boolean needsAudio = Arrays.asList(resources)
+                        .contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+                if (!needsCamera && !needsAudio) {
+                    denyWebPermissionRequest(request);
+                    return;
+                }
+
+                java.util.ArrayList<String> missingPermissions = new java.util.ArrayList<>();
+                if (needsCamera && ContextCompat.checkSelfPermission(activity, CAMERA_PERMISSION)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    missingPermissions.add(CAMERA_PERMISSION);
+                }
+                if (needsAudio && ContextCompat.checkSelfPermission(activity, AUDIO_PERMISSION)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    missingPermissions.add(AUDIO_PERMISSION);
+                }
+
+                if (missingPermissions.isEmpty()) {
+                    grantWebPermissionRequest(request);
                 } else {
-                    try {
-                        request.grant(request.getResources());
-                    } catch (RuntimeException e) {
-                        Log.d(DEBUG_TAG, "Granting permissions failed", e);
-                    }
+                    mCurrentPermissionRequest = request;
+                    ActivityCompat.requestPermissions(activity,
+                            missingPermissions.toArray(new String[0]), VIDEO_PERMISSION_RESULTCODE);
                 }
             }
 
@@ -345,37 +350,20 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.LOLLIPOP)
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         switch (requestCode) {
             case VIDEO_PERMISSION_RESULTCODE:
-                if (permissions.length == 2 && grantResults[0] == PackageManager.PERMISSION_GRANTED &&
-                        grantResults[1] == PackageManager.PERMISSION_GRANTED) {
-                    try {
-                        mCurrentPermissionRequest.grant(mCurrentPermissionRequest.getResources());
-                    } catch (RuntimeException e) {
-                        Log.e(DEBUG_TAG, "Granting permissions failed", e);
-                    }
+                boolean allPermissionsGranted = grantResults.length > 0;
+                for (int grantResult : grantResults) {
+                    allPermissionsGranted &= grantResult == PackageManager.PERMISSION_GRANTED;
+                }
+                if (allPermissionsGranted) {
+                    grantWebPermissionRequest(mCurrentPermissionRequest);
                 } else {
                     showSnackbar(R.string.permission_denied_video);
-                    mCurrentPermissionRequest.deny();
-                }
-                break;
-            case CAMERA_PERMISSION_RESULTCODE:
-            case AUDIO_PERMISSION_RESULTCODE:
-                //same same
-                if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    try {
-                        mCurrentPermissionRequest.grant(mCurrentPermissionRequest.getResources());
-                    } catch (RuntimeException e) {
-                        Log.e(DEBUG_TAG, "Granting permissions failed", e);
-                    }
-                } else {
-                    showSnackbar(R.string.permission_denied_cam +
-                            (requestCode == CAMERA_PERMISSION_RESULTCODE ? R.string.camera : R.string.microphone));
-                    mCurrentPermissionRequest.deny();
+                    denyWebPermissionRequest(mCurrentPermissionRequest);
                 }
                 break;
             case STORAGE_PERMISSION_RESULTCODE:
@@ -390,7 +378,34 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
                 Log.d(DEBUG_TAG, "Got permission result with unknown request code " +
                         requestCode + " - " + Arrays.asList(permissions).toString());
         }
-        mCurrentPermissionRequest = null;
+    }
+
+    private void grantWebPermissionRequest(PermissionRequest request) {
+        if (request == null) {
+            return;
+        }
+        if (request == mCurrentPermissionRequest) {
+            mCurrentPermissionRequest = null;
+        }
+        try {
+            request.grant(request.getResources());
+        } catch (RuntimeException e) {
+            Log.d(DEBUG_TAG, "Granting WebView permissions failed", e);
+        }
+    }
+
+    private void denyWebPermissionRequest(PermissionRequest request) {
+        if (request == null) {
+            return;
+        }
+        if (request == mCurrentPermissionRequest) {
+            mCurrentPermissionRequest = null;
+        }
+        try {
+            request.deny();
+        } catch (RuntimeException e) {
+            Log.d(DEBUG_TAG, "Denying WebView permissions failed", e);
+        }
     }
 
     private void triggerDownload(){
@@ -472,12 +487,15 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
         if (enable && mMainView.getDescendantFocusability() == ViewGroup.FOCUS_BLOCK_DESCENDANTS) {
             mMainView.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             showSnackbar(R.string.unblock_keyboard);
-            //inputMethodManager.showSoftInputFromInputMethod(activity.getCurrentFocus().getWindowToken(), 0);
         } else if (!enable) {
             mMainView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             mWebView.getRootView().requestFocus();
             showSnackbar(R.string.block_keyboard);
-            inputMethodManager.hideSoftInputFromWindow(activity.getCurrentFocus().getWindowToken(), 0);
+            View currentFocus = activity.getCurrentFocus();
+            IBinder windowToken = currentFocus == null ? null : currentFocus.getWindowToken();
+            if (inputMethodManager != null && windowToken != null) {
+                inputMethodManager.hideSoftInputFromWindow(windowToken, 0);
+            }
         }
         mSharedPrefs.edit().putBoolean("keyboardEnabled", enable).apply();
     }
