@@ -1,9 +1,13 @@
-# WhatsApp Web To Go
+# RekaWhawebgo
 
 Mobile Client for WhatsApp Web.
 
 This app lets you access WhatsApp Web on your mobile phone or tablet.
 It has full support for sending audio and pictures/video.
+
+## Releases
+
+Download the APK from the [GitHub Releases page](https://github.com/kndepok-spec/WWebToGo/releases). Pushing a version tag in the `vMAJOR.MINOR.PATCH` format (for example, `v1.8.0`) builds and publishes a new APK automatically. These APKs use Android's debug signing key for easy installation; installing a later release may require uninstalling the previous build first.
 
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
     alt="Get it on F-Droid"

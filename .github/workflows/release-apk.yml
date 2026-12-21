@@ -1,0 +1,57 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "11"
+
+      - name: Build installable APK
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Release tags must use vMAJOR.MINOR.PATCH, for example v1.8.0."
+            exit 1
+          fi
+
+          major=$((10#${BASH_REMATCH[1]}))
+          minor=$((10#${BASH_REMATCH[2]}))
+          patch=$((10#${BASH_REMATCH[3]}))
+          if (( major >= 2100 || minor >= 1000 || patch >= 1000 )); then
+            echo "::error::Version components exceed the supported Android versionCode range."
+            exit 1
+          fi
+          version_code=$((major * 1000000 + minor * 1000 + patch))
+
+          bash ./gradlew :app:assembleDebug --no-daemon \
+            -PreleaseVersionName="$version" \
+            -PreleaseVersionCode="$version_code"
+          apk="RekaWhawebgo-${RELEASE_TAG}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "RekaWhawebgo-${GITHUB_REF_NAME}.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "RekaWhawebgo ${GITHUB_REF_NAME}" \
+            --generate-notes
