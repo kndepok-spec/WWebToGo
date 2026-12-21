@@ -6,9 +6,11 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageInfo;
+import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageInfo;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -59,7 +61,6 @@ import com.google.android.material.snackbar.Snackbar;
 
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.Objects;
 
 public class WebviewActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
 
@@ -91,6 +92,10 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
 
     private WebView mWebView;
     private ViewGroup mMainView;
+    private Toolbar mToolbar;
+    private ActionBarDrawerToggle mDrawerToggle;
+    private NavigationView mNavigationView;
+    private ViewGroup mNavigationHeader;
 
     private long mLastBackClick = 0;
 
@@ -107,21 +112,23 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_main);
-        Toolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
+        mToolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(mToolbar);
 
         DrawerLayout drawer = findViewById(R.id.drawer_layout);
-        ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(this, drawer, toolbar, R.string.navigation_drawer_open, R.string.navigation_drawer_close);
-        drawer.addDrawerListener(toggle);
-        toggle.syncState();
+        mDrawerToggle = new ActionBarDrawerToggle(this, drawer, mToolbar, R.string.navigation_drawer_open, R.string.navigation_drawer_close);
+        drawer.addDrawerListener(mDrawerToggle);
+        mDrawerToggle.syncState();
 
-        NavigationView navigationView = findViewById(R.id.nav_view);
-        navigationView.setNavigationItemSelectedListener(this);
+        mNavigationView = findViewById(R.id.nav_view);
+        mNavigationView.setNavigationItemSelectedListener(this);
+        mNavigationHeader = (ViewGroup) mNavigationView.getHeaderView(0);
 
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         mSharedPrefs = this.getSharedPreferences(this.getPackageName(), Context.MODE_PRIVATE);
         mDarkMode = mSharedPrefs.getBoolean("darkMode", false);
+        applyNativeChrome(mDarkMode);
 
         mMainView = findViewById(R.id.layout);
 
@@ -318,6 +325,13 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
     public boolean onCreateOptionsMenu(Menu menu) {
         MenuInflater inflater = getMenuInflater();
         inflater.inflate(R.menu.action_bar, menu);
+        int iconColor = mDarkMode ? Color.WHITE : ContextCompat.getColor(this, R.color.iosLabel);
+        for (int index = 0; index < menu.size(); index++) {
+            MenuItem item = menu.getItem(index);
+            if (item.getIcon() != null) {
+                item.getIcon().setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
+            }
+        }
         return true;
     }
 
@@ -519,6 +533,57 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
         recreate();
     }
 
+    private void applyNativeChrome(boolean darkMode) {
+        int foregroundColor = darkMode ? Color.WHITE : ContextCompat.getColor(this, R.color.iosLabel);
+        int backgroundColor = darkMode ? Color.BLACK : Color.WHITE;
+        applySystemBarAppearance(darkMode);
+
+        mToolbar.setBackgroundColor(backgroundColor);
+        mToolbar.setTitleTextColor(foregroundColor);
+        mDrawerToggle.getDrawerArrowDrawable().setColor(foregroundColor);
+        mNavigationView.setBackgroundColor(backgroundColor);
+        mNavigationView.setItemTextColor(ColorStateList.valueOf(foregroundColor));
+        mNavigationView.setItemIconTintList(ColorStateList.valueOf(foregroundColor));
+        mNavigationHeader.setBackgroundColor(backgroundColor);
+        for (int index = 0; index < mNavigationHeader.getChildCount(); index++) {
+            View child = mNavigationHeader.getChildAt(index);
+            if (child instanceof TextView) {
+                ((TextView) child).setTextColor(foregroundColor);
+            }
+        }
+
+        ActionBar actionBar = getSupportActionBar();
+        if (actionBar != null) {
+            actionBar.setBackgroundDrawable(new ColorDrawable(backgroundColor));
+        }
+    }
+
+    private void applySystemBarAppearance(boolean darkMode) {
+        int systemBarColor = darkMode ? Color.BLACK : Color.WHITE;
+        getWindow().setStatusBarColor(systemBarColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getWindow().setNavigationBarColor(systemBarColor);
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            View decorView = getWindow().getDecorView();
+            int systemUiVisibility = decorView.getSystemUiVisibility();
+            if (darkMode) {
+                systemUiVisibility &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            } else {
+                systemUiVisibility |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (darkMode) {
+                    systemUiVisibility &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                } else {
+                    systemUiVisibility |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            decorView.setSystemUiVisibility(systemUiVisibility);
+        }
+    }
+
     private void showVersionInfo() {
         int lastShownVersionCode = 0;
         int currentVersionCode = 0;
@@ -576,10 +641,7 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
     }
 
     public void addDarkMode(final WebView mWebView) {
-        getWindow().setNavigationBarColor(Color.BLACK);
-        getWindow().setStatusBarColor(Color.BLACK);
-
-        Objects.requireNonNull(getSupportActionBar()).setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        applyNativeChrome(true);
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
             WebSettingsCompat.setForceDark(mWebView.getSettings(), WebSettingsCompat.FORCE_DARK_ON);
