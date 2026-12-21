@@ -24,7 +24,7 @@
     <string name="notification_title_tap_to_open">Tap to open</string>
     <string name="notification_text_saved_as">Saved as %s</string>
     <string name="navigation_drawer_close_confirm">Click back again to close</string>
-    <string name="reload_required">WA Web has to be reloaded to keep the app running</string>
+    <string name="reload_required">WhatsApp Web redirected to its homepage. Automatic reload was stopped.</string>
     <string name="permission_denied_download">Permission not granted, can\'t download</string>
     <string name="unblock_keyboard">Unblocking keyboard...</string>
     <string name="dismiss">dismiss</string>
