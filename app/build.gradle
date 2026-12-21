@@ -1,13 +1,16 @@
 apply plugin: 'com.android.application'
 
+def releaseVersionName = project.findProperty("releaseVersionName")
+def releaseVersionCode = project.findProperty("releaseVersionCode")
+
 android {
     compileSdkVersion 29
     defaultConfig {
         applicationId "io.kuenzler.whatsappwebtogo"
         minSdkVersion 21
         targetSdkVersion 29
-        versionCode 39
-        versionName "1.7.5"
+        versionCode releaseVersionCode ? releaseVersionCode.toInteger() : 39
+        versionName releaseVersionName ?: "1.7.5"
     }
     buildTypes {
         debug {

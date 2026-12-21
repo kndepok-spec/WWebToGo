@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -110,6 +109,7 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_main);
+        ((TextView) findViewById(R.id.textView)).setText(BuildConfig.VERSION_NAME);
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
@@ -232,28 +232,9 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
 
         mWebView.setWebViewClient(new WebViewClient() {
 
-            public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-                setContentSize(view);
-                if (mDarkMode) {
-                    addDarkMode(view);
-                }
-            }
-
-            @Override
-            public void onPageCommitVisible(WebView view, String url) {
-                super.onPageCommitVisible(view, url);
-                setContentSize(view);
-                if (mDarkMode) {
-                    addDarkMode(view);
-                }
-            }
-
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                view.scrollTo(0, 0);
-
                 setContentSize(view);
                 if (mDarkMode) {
                     addDarkMode(view);
@@ -269,12 +250,11 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
                     // when whatsapp somehow detects that waweb is running on a phone (e.g. trough
                     // the user agent, but apparently somehow else), it automatically redicts to the
                     // WHATSAPP_HOMEPAGE_URL. It's higly unlikely that a user wants to visit the
-                    // WHATSAPP_HOMEPAGE_URL from within waweb.
-                    // -> block the request and reload waweb
+                    // WHATSAPP_HOMEPAGE_URL from within waweb. Block it without reloading the
+                    // current page to avoid a slow reload loop.
                     showToast(R.string.reload_required);
-                    loadWhatsapp();
                     return true;
-                } else if (url.getHost().equals(WHATSAPP_WEB_BASE_URL)) {
+                } else if (WHATSAPP_WEB_BASE_URL.equals(url.getHost())) {
                     // whatsapp web request -> fine
                     return super.shouldOverrideUrlLoading(view, request);
                 } else {
@@ -295,12 +275,6 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
             }
         });
 
-        if (savedInstanceState == null) {
-            loadWhatsapp();
-        } else {
-            Log.d(DEBUG_TAG, "savedInstanceState is present");
-        }
-
         // set version of local webview to user agent to avoid outdated agent
         PackageInfo webviewPackageInfo = WebViewCompat.getCurrentWebViewPackage(getApplicationContext());
         if (webviewPackageInfo != null && !webviewPackageInfo.versionName.isEmpty()) {
@@ -308,6 +282,12 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
         }
 
         mWebView.getSettings().setUserAgentString(USER_AGENT);
+
+        if (savedInstanceState == null) {
+            loadWhatsapp();
+        } else {
+            Log.d(DEBUG_TAG, "savedInstanceState is present");
+        }
     }
 
     @Override
@@ -429,25 +409,26 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
     @Override
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
-        mWebView.restoreState(savedInstanceState);
+        if (mWebView.restoreState(savedInstanceState) == null) {
+            loadWhatsapp();
+        }
     }
 
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         switch (requestCode) {
             case FILECHOOSER_RESULTCODE:
-                if (resultCode == RESULT_CANCELED || data.getData() == null) {
-                    mUploadMessage.onReceiveValue(null);
-                } else {
-                    Uri result = data.getData();
-                    Uri[] results = new Uri[1];
-                    results[0] = result;
+                if (mUploadMessage != null) {
+                    Uri[] results = null;
+                    if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                        results = new Uri[]{data.getData()};
+                    }
                     mUploadMessage.onReceiveValue(results);
+                    mUploadMessage = null;
                 }
                 break;
             default:
-                Log.d(DEBUG_TAG, "Got activity result with unknown request code " +
-                        requestCode + " - " + data.toString());
+                Log.d(DEBUG_TAG, "Got activity result with unknown request code " + requestCode);
         }
     }
 
@@ -554,7 +535,7 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
     }
 
     private void showAbout() {
-        showPopupDialog(R.string.aboutText);
+        showPopupDialog(getString(R.string.aboutText, BuildConfig.VERSION_NAME));
     }
 
     @Override
@@ -604,21 +585,14 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
             return;
         }
 
-        //ToDo: Scroll to the right. See `focusChatTextInput(e)-Method of bootstrap_qr.e002978cf4688a3eaf75.js:formatted  line 67087
-        mWebView.loadUrl("javascript:(function(){" +
-                "  try { " +
-                "	var css = '.two > div:nth-child(4){flex: 1 0 100vmin;}.two{overflow:visible}'," +
-                "    	head = document.head || document.getElementsByTagName('head')[0]," +
-                "    	style = document.createElement('style');" +
-                "	head.appendChild(style);" +
-                "	style.type = 'text/css';" +
-                "	if (style.styleSheet){" +
-                "  		style.styleSheet.cssText = css;" +
-                "	} else {" +
-                "  		style.appendChild(document.createTextNode(css));" +
-                "	}" +
-                "} catch(err) { }" +
-                "})()");
+        mWebView.evaluateJavascript("(function(){" +
+                "  var head = document.head || document.getElementsByTagName('head')[0];" +
+                "  if (!head || document.getElementById('waweb-mobile-layout')) return;" +
+                "  var style = document.createElement('style');" +
+                "  style.id = 'waweb-mobile-layout';" +
+                "  style.textContent = '.two > div:nth-child(4){flex:1 0 100vmin}.two{overflow:visible}';" +
+                "  head.appendChild(style);" +
+                "})()", null);
     }
 
     public void logout(){
