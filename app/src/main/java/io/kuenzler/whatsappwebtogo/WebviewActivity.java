@@ -107,7 +107,6 @@ public class WebviewActivity extends AppCompatActivity implements NavigationView
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_main);
-        ((TextView) findViewById(R.id.textView)).setText(BuildConfig.VERSION_NAME);
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
